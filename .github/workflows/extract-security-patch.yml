@@ -1,0 +1,71 @@
+name: Extract security patch
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/extract-security-patch.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract and validate project files
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          from shutil import copyfileobj
+
+          archive = Path("ZAREX_TRADER_SECURITY_PATCH.zip")
+          if not archive.is_file():
+              raise SystemExit("Security patch ZIP is missing")
+
+          root = Path.cwd().resolve()
+          with ZipFile(archive) as zf:
+              for item in zf.infolist():
+                  target = (root / item.filename).resolve()
+                  if target != root and root not in target.parents:
+                      raise SystemExit(f"Unsafe archive path: {item.filename}")
+                  if item.is_dir():
+                      target.mkdir(parents=True, exist_ok=True)
+                  else:
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      with zf.open(item) as src, target.open("wb") as dst:
+                          copyfileobj(src, dst)
+
+          required = [
+              "app.py",
+              "risk_engine.py",
+              "requirements.txt",
+              "tests/test_risk_engine.py",
+              ".github/workflows/build-windows-exe.yml",
+          ]
+          missing = [p for p in required if not (root / p).is_file()]
+          if missing:
+              raise SystemExit("Missing required files after extraction: " + ", ".join(missing))
+          print("Extracted and validated:", ", ".join(required))
+          PY
+
+      - name: Commit extracted source files
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No extracted changes to commit."
+            exit 0
+          fi
+          git commit -m "Extract ZAREX TRADER security patch"
+          git push
