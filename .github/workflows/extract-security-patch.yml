@@ -78,7 +78,7 @@ jobs:
         run: |
           python -m compileall -q app.py risk_engine.py
           python -m pip install -r requirements.txt pytest
-          pytest -q
+          python -m pytest -q
 
       - name: Commit extracted source files
         shell: bash
