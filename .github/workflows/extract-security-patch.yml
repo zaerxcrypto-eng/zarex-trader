@@ -16,33 +16,18 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Extract and validate project files
         shell: bash
         run: |
           python - <<'PY'
-          from pathlib import Path
+          from pathlib import Path, PurePosixPath
           from zipfile import ZipFile
           from shutil import copyfileobj
 
           archive = Path("ZAREX_TRADER_SECURITY_PATCH.zip")
           if not archive.is_file():
               raise SystemExit("Security patch ZIP is missing")
-
-          root = Path.cwd().resolve()
-          with ZipFile(archive) as zf:
-              for item in zf.infolist():
-                  target = (root / item.filename).resolve()
-                  if target != root and root not in target.parents:
-                      raise SystemExit(f"Unsafe archive path: {item.filename}")
-                  if item.is_dir():
-                      target.mkdir(parents=True, exist_ok=True)
-                  else:
-                      target.parent.mkdir(parents=True, exist_ok=True)
-                      with zf.open(item) as src, target.open("wb") as dst:
-                          copyfileobj(src, dst)
 
           required = [
               "app.py",
@@ -51,11 +36,49 @@ jobs:
               "tests/test_risk_engine.py",
               ".github/workflows/build-windows-exe.yml",
           ]
-          missing = [p for p in required if not (root / p).is_file()]
+          root = Path.cwd().resolve()
+
+          with ZipFile(archive) as zf:
+              files = [i for i in zf.infolist() if not i.is_dir()]
+              if not files:
+                  raise SystemExit("ZIP archive is empty")
+
+              # ZIPs exported from desktop tools may contain one enclosing folder.
+              first_parts = [PurePosixPath(i.filename).parts[0] for i in files]
+              strip_prefix = first_parts[0] if len(set(first_parts)) == 1 else None
+              extracted = set()
+
+              for item in files:
+                  name = PurePosixPath(item.filename)
+                  if name.is_absolute() or ".." in name.parts:
+                      raise SystemExit(f"Unsafe archive path: {item.filename}")
+                  parts = name.parts[1:] if strip_prefix and name.parts[0] == strip_prefix else name.parts
+                  if not parts:
+                      continue
+                  relative = Path(*parts)
+                  target = (root / relative).resolve()
+                  if root not in target.parents:
+                      raise SystemExit(f"Unsafe archive path: {item.filename}")
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with zf.open(item) as src, target.open("wb") as dst:
+                      copyfileobj(src, dst)
+                  extracted.add(relative.as_posix())
+
+              print("Archive entries:", len(files))
+              print("Enclosing folder removed:", strip_prefix or "(none)")
+
+          missing = [p for p in required if p not in extracted and not (root / p).is_file()]
           if missing:
               raise SystemExit("Missing required files after extraction: " + ", ".join(missing))
-          print("Extracted and validated:", ", ".join(required))
+          print("Validated required files:", ", ".join(required))
           PY
+
+      - name: Run syntax and unit tests
+        shell: bash
+        run: |
+          python -m compileall -q app.py risk_engine.py
+          python -m pip install -r requirements.txt pytest
+          pytest -q
 
       - name: Commit extracted source files
         shell: bash
@@ -67,5 +90,5 @@ jobs:
             echo "No extracted changes to commit."
             exit 0
           fi
-          git commit -m "Extract ZAREX TRADER security patch"
+          git commit -m "Extract and validate ZAREX TRADER security patch"
           git push
