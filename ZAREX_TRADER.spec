@@ -12,7 +12,6 @@ for package in (
     "streamlit",
     "numpy",
     "pandas",
-    "ccxt",
     "yfinance",
     "altair",
     "pyarrow",
