@@ -1,0 +1,2 @@
+# Build-time packager, pinned for repeatable Windows builds.
+pyinstaller==6.22.3
