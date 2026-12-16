@@ -15,12 +15,8 @@ from risk_engine import (
 
 import numpy as np
 import pandas as pd
+import requests
 import streamlit as st
-
-try:
-    import ccxt
-except Exception:
-    ccxt = None
 
 try:
     import yfinance as yf
@@ -134,15 +130,35 @@ def get_account() -> Tuple[float, Dict[str, sqlite3.Row], pd.DataFrame]:
 
 
 def get_crypto_data(symbol: str, limit: int = 240) -> pd.DataFrame:
-    if ccxt is None:
-        raise RuntimeError("کتابخانهٔ ccxt نصب نیست. دستور نصب requirements.txt را اجرا کنید.")
-    exchange = ccxt.kraken({"enableRateLimit": True, "timeout": 20000})
-    rows = exchange.fetch_ohlcv(symbol, timeframe="15m", limit=limit)
-    if not rows:
+    """Fetch public 15-minute OHLC candles from Kraken without a third-party exchange SDK."""
+    pair = {"BTC/USD": "XBTUSD", "ETH/USD": "ETHUSD"}.get(symbol)
+    if pair is None:
+        raise ValueError(f"نماد پشتیبانی نمی‌شود: {symbol}")
+    response = requests.get(
+        "https://api.kraken.com/0/public/OHLC",
+        params={"pair": pair, "interval": 15},
+        timeout=(5, 20),
+    )
+    response.raise_for_status()
+    payload = response.json()
+    errors = payload.get("error", [])
+    if errors:
+        raise RuntimeError("Kraken API: " + "; ".join(str(error) for error in errors))
+    result = payload.get("result")
+    if not isinstance(result, dict):
+        raise RuntimeError("پاسخ Kraken ساختار معتبری ندارد.")
+    series_key = next((key for key in result if key != "last"), None)
+    rows = result.get(series_key) if series_key else None
+    if not isinstance(rows, list) or not rows:
         raise RuntimeError(f"برای {symbol} داده‌ای از Kraken دریافت نشد.")
-    df = pd.DataFrame(rows, columns=["timestamp", "Open", "High", "Low", "Close", "Volume"])
-    df["Date"] = pd.to_datetime(df["timestamp"], unit="ms", utc=True).dt.tz_convert(None)
-    return df[["Date", "Open", "High", "Low", "Close", "Volume"]].dropna()
+    df = pd.DataFrame(
+        rows,
+        columns=["timestamp", "Open", "High", "Low", "Close", "VWAP", "Volume", "Count"],
+    )
+    df["Date"] = pd.to_datetime(df["timestamp"], unit="s", utc=True).dt.tz_convert(None)
+    for column in ["Open", "High", "Low", "Close", "Volume"]:
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+    return df[["Date", "Open", "High", "Low", "Close", "Volume"]].tail(limit).dropna()
 
 
 def get_gold_data(period: str = "60d") -> Tuple[pd.DataFrame, str]:
