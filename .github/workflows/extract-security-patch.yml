@@ -16,6 +16,10 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          # A PAT with Contents and Workflows write permission is required
+          # because this workflow adds another workflow file to the repository.
+          token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Extract and validate project files
         shell: bash
@@ -82,7 +86,13 @@ jobs:
 
       - name: Commit extracted source files
         shell: bash
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
         run: |
+          if [[ -z "$GH_PAT" ]]; then
+            echo "::error::Add a repository secret named GH_PAT with Contents and Workflows write access, then rerun this workflow."
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
