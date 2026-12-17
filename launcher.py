@@ -60,6 +60,7 @@ def main() -> None:
         "--server.address=127.0.0.1",
         f"--server.port={port}",
         "--server.headless=true",
+        "--global.developmentMode=false",
         "--server.fileWatcherType=none",
         "--browser.gatherUsageStats=false",
     ]
