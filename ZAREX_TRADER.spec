@@ -7,17 +7,9 @@ datas = [(str(ROOT / "app.py"), ".")]
 binaries = []
 hiddenimports = []
 
-# Streamlit and these libraries use package data and/or dynamic imports.
 for package in (
-    "streamlit",
-    "numpy",
-    "pandas",
-    "yfinance",
-    "altair",
-    "pyarrow",
-    "PIL",
-    "curl_cffi",
-    "certifi",
+    "streamlit", "numpy", "pandas", "yfinance", "altair",
+    "pyarrow", "PIL", "curl_cffi", "certifi",
 ):
     package_datas, package_binaries, package_hiddenimports = collect_all(package)
     datas += package_datas
@@ -33,11 +25,10 @@ analysis = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["pytest", "IPython", "notebook", "tkinter"],
+    excludes=["pytest", "IPython", "notebook"],
     noarchive=False,
 )
 pyz = PYZ(analysis.pure)
-
 exe = EXE(
     pyz,
     analysis.scripts,
@@ -49,6 +40,6 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
-    console=True,
-    disable_windowed_traceback=False,
+    console=False,
+    disable_windowed_traceback=True,
 )
